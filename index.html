@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Special Character Identifier (Offline)</title>
+  <meta name="description" content="Client-side Unicode character inspector and analyzer. Runs fully offline.">
+  <link rel="preload" href="styles.css" as="style">
+  <link rel="stylesheet" href="styles.css">
+  <noscript>
+    <style>
+      .requires-js { display: none !important; }
+    </style>
+  </noscript>
+</head>
+<body>
+  <header class="app-header" role="banner">
+    <h1>Special Character Identifier</h1>
+    <p class="subtitle">Analyze and visualize every character in your text. 100% offline.</p>
+    <div id="env-warning" class="env-warning" role="status" aria-live="polite" hidden>
+      Your browser may not support some Unicode features used by this tool. For best results, open in the latest Chrome, Edge, or Firefox. The tool will continue but some analyses may be limited.
+    </div>
+  </header>
+
+  <main class="app-main" role="main">
+    <section id="input-panel" class="panel input-panel" aria-labelledby="input-panel-title">
+      <div class="panel-header">
+        <h2 id="input-panel-title">Input</h2>
+        <div class="stats" aria-live="polite">
+          <span id="char-count" title="Character count">0 chars</span>
+          <span id="byte-size" title="UTF-8 byte size">0 bytes</span>
+        </div>
+      </div>
+      <div class="panel-body">
+        <label for="input-text" class="sr-only">Input text</label>
+        <textarea id="input-text" aria-label="Input text" spellcheck="false" autocapitalize="off" autocomplete="off" rows="10" placeholder="Paste or type text here. Whitespace and all Unicode characters are preserved exactly as entered."></textarea>
+      </div>
+      <div class="panel-footer controls">
+        <button id="btn-analyze" class="btn primary" aria-label="Analyze now">Analyze</button>
+        <button id="btn-clear" class="btn" aria-label="Clear input">Clear</button>
+        <button id="btn-copy-input" class="btn" aria-label="Copy input text">Copy Input</button>
+      </div>
+    </section>
+
+    <section id="controls-panel" class="panel controls-panel" aria-labelledby="controls-panel-title">
+      <div class="panel-header">
+        <h2 id="controls-panel-title">Analysis Controls</h2>
+      </div>
+      <div class="panel-body grid">
+        <div class="control-group">
+          <label class="toggle">
+            <input type="checkbox" id="toggle-highlight-invis" />
+            <span>Highlight invisible characters</span>
+          </label>
+          <label class="toggle">
+            <input type="checkbox" id="toggle-show-whitespace" checked />
+            <span>Show whitespace markers</span>
+          </label>
+        </div>
+        <div class="control-group">
+          <label class="toggle">
+            <input type="checkbox" id="toggle-show-codepoints" checked />
+            <span>Show Unicode code points</span>
+          </label>
+          <label for="select-grouping">Group results by</label>
+          <select id="select-grouping" aria-label="Group results by">
+            <option value="character">Individual character</option>
+            <option value="category">Category</option>
+          </select>
+        </div>
+        <div class="control-group">
+          <div class="export-controls" role="group" aria-label="Export and copy controls">
+            <button id="btn-copy-table" class="btn" aria-label="Copy full results table">Copy Table</button>
+            <button id="btn-copy-rows" class="btn" aria-label="Copy selected rows">Copy Selected</button>
+            <button id="btn-copy-highlighted" class="btn" aria-label="Copy highlighted characters">Copy Highlighted</button>
+          </div>
+          <div class="export-controls" role="group" aria-label="Export formats">
+            <button id="btn-export-json" class="btn" aria-label="Export JSON">Export JSON</button>
+            <button id="btn-export-csv" class="btn" aria-label="Export CSV">Export CSV</button>
+            <button id="btn-export-txt" class="btn" aria-label="Export plain text">Export TXT</button>
+            <button id="btn-export-md" class="btn" aria-label="Export Markdown">Export MD</button>
+          </div>
+        </div>
+      </div>
+      <div class="panel-footer small">
+        <p>Automatic analysis runs as you type (debounced). Manual Analyze forces immediate refresh. Toggles update results without reloading.</p>
+      </div>
+    </section>
+
+    <section id="results-panel" class="panel results-panel" aria-labelledby="results-panel-title">
+      <div class="panel-header">
+        <h2 id="results-panel-title">Results</h2>
+        <div id="summary" class="summary" aria-live="polite"></div>
+      </div>
+      <div class="panel-body results-body">
+        <div class="preview-container" aria-label="Live preview with markers" tabindex="0">
+          <div id="preview" class="preview" aria-live="polite"></div>
+        </div>
+        <div class="table-container" aria-label="Character breakdown table" tabindex="0">
+          <table id="results-table" class="results-table" aria-describedby="results-desc">
+            <caption id="results-desc" class="sr-only">One row per unique character with properties and counts. Click a row to highlight all instances in the preview. Click preview characters to focus their row.</caption>
+            <thead>
+              <tr>
+                <th scope="col">Sel</th>
+                <th scope="col">Glyph</th>
+                <th scope="col">Code Point</th>
+                <th scope="col">Dec</th>
+                <th scope="col">Hex</th>
+                <th scope="col">Name</th>
+                <th scope="col">Category</th>
+                <th scope="col">Count</th>
+                <th scope="col">Positions</th>
+              </tr>
+            </thead>
+            <tbody id="results-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="panel-footer small" id="warnings" role="region" aria-label="Warnings"></div>
+    </section>
+  </main>
+
+  <footer class="app-footer" role="contentinfo">
+    <p>Runs entirely offline. No data leaves your browser.</p>
+    <p>
+      <a href="tests.html" rel="nofollow">Open Test Suite</a>
+    </p>
+  </footer>
+
+  <script defer src="analysis_core.js"></script>
+  <script defer src="app.js"></script>
+</body>
+</html>

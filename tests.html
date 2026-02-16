@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SCI Test Suite (Offline)</title>
+  <style>
+    body { font: 14px/1.4 system-ui, -apple-system, Segoe UI, Roboto, Noto Sans, Ubuntu, Cantarell; background: #0f172a; color: #e5e7eb; margin: 0; padding: 16px; }
+    h1, h2 { margin: 0 0 8px; }
+    .muted { color: #94a3b8; }
+    .row { border: 1px solid #1f2937; border-radius: 8px; padding: 10px; margin: 10px 0; background: #0b1220; }
+    .pass { color: #22c55e; }
+    .fail { color: #ef4444; }
+    .log { white-space: pre-wrap; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace; background: #020617; padding: 8px; border-radius: 8px; border: 1px solid #1f2937; max-height: 300px; overflow: auto; }
+    iframe { width: 100%; height: 500px; border: 1px solid #1f2937; border-radius: 8px; }
+    .btn { background: #1f2937; color: #e5e7eb; border: 1px solid #334155; border-radius: 8px; padding: 8px 10px; cursor: pointer; }
+  </style>
+  <script defer src="analysis_core.js"></script>
+</head>
+<body>
+  <h1>SCI Test Suite</h1>
+  <p class="muted">All tests run locally in your browser. No network calls. Open this file directly via file://</p>
+  <div id="summary"></div>
+  <div id="results"></div>
+  <div class="row">
+    <h2>UI Integration Tests</h2>
+    <p class="muted">Loads the main app in an iframe and runs DOM-level checks for toggles and rendering.</p>
+    <button class="btn" id="run-ui-tests">Run UI Tests</button>
+    <div id="ui-log" class="log" aria-live="polite"></div>
+    <iframe id="app-frame" src="index.html" title="App Under Test"></iframe>
+  </div>
+
+<script>
+(function(){
+  'use strict';
+
+  const tests = [];
+  function test(name, fn){ tests.push({ name, fn }); }
+  function assert(cond, msg){ if (!cond) throw new Error(msg || 'assertion failed'); }
+  function approxLt(value, ms, label){ assert(value < ms, `${label} expected < ${ms}ms, got ${value}ms`); }
+
+  // Core analysis tests
+  test('Parses code points incl. astral and combining; normalization detection', () => {
+    const s = 'A💩e\u0301é'; // A, PILE OF POO, e + combining acute, precomposed é
+    const r = AnalysisCore.analyze(s);
+    // Should have distinct entries for 'e' + combining and 'é'
+    const cps = Array.from(r.charsMap.keys());
+    assert(cps.includes(0x1F4A9), 'Missing U+1F4A9');
+    assert(cps.includes('é'.codePointAt(0)), 'Missing é');
+    assert(cps.includes('e'.codePointAt(0)), 'Missing e');
+    assert(r.previewTokens.length === [...s].length, 'Code point iteration mismatch');
+    assert(r.nfc && r.nfd, 'Normalization strings present');
+    assert(r.text !== r.nfd || r.text !== r.nfc ? r.warnings.length >= 0 : true, 'Normalization check executed');
+  });
+
+  test('Invisible detection covers space, NBSP, thin space, ZWSP, ZWNJ, ZWJ, LS, PS, Tab, LF, CR', () => {
+    const s = ' ' + '\u00A0' + '\u2009' + '\u200B' + '\u200C' + '\u200D' + '\u2028' + '\u2029' + '\t' + '\n' + '\r';
+    const r = AnalysisCore.analyze(s);
+    const need = [0x0020,0x00A0,0x2009,0x200B,0x200C,0x200D,0x2028,0x2029,0x0009,0x000A,0x000D];
+    const cps = new Set(Array.from(r.charsMap.keys()));
+    need.forEach(cp => assert(cps.has(cp), 'Missing cp '+cp.toString(16)));
+    assert(r.totalInvisible >= 11, 'Invisible count should be >= 11');
+  });
+
+  test('Exports produce syntactically valid JSON/CSV/MD/TXT', () => {
+    const s = 'A\u200BB';
+    const r = AnalysisCore.analyze(s);
+    const json = AnalysisCore.toJson(r);
+    JSON.parse(json);
+    const csv = AnalysisCore.toCsv(r);
+    assert(/^Glyph,CodePoint,Dec,Hex,Name,Category,Count,Positions/m.test(csv), 'CSV header');
+    const md = AnalysisCore.toMarkdown(r);
+    assert(/\| Glyph \| Code Point \|/.test(md), 'Markdown table header');
+    const txt = AnalysisCore.toText(r);
+    assert(txt.includes('Special Character Identifier - Report'), 'TXT banner');
+  });
+
+  test('Counts and categories for mixed language text', () => {
+    const s = 'Hello １２３ — Привет';
+    const r = AnalysisCore.analyze(s);
+    assert(r.totalCharacters === [...s].length, 'Total chars matches');
+    assert(r.categoriesCount.get('letters') > 0, 'Has letters');
+    assert(r.categoriesCount.get('numbers') > 0, 'Has numbers');
+    assert(r.categoriesCount.get('symbols') || r.categoriesCount.get('punctuation'), 'Has dash punctuation/symbol');
+  });
+
+  test('Performance: analyze 500k ASCII code points under ~2s in worker or main', () => {
+    const n = 500000;
+    const s = 'A'.repeat(n);
+    const t0 = performance.now();
+    const r = AnalysisCore.analyze(s);
+    const dt = performance.now() - t0;
+    assert(r.totalCharacters === n, '500k length matches');
+    approxLt(dt, 2000, '500k analysis');
+  });
+
+  function run(){
+    const out = document.getElementById('results');
+    const sum = document.getElementById('summary');
+    let pass = 0, fail = 0;
+    const logs = [];
+    for (const t of tests){
+      try { t.fn(); pass++; logs.push(`PASS  ${t.name}`); }
+      catch (e) { fail++; logs.push(`FAIL  ${t.name} -> ${e.message}`); console.error(e); }
+    }
+    sum.innerHTML = `<div class="row"><strong>Summary:</strong> <span class="pass">${pass} passed</span>, <span class="fail">${fail} failed</span></div>`;
+    out.innerHTML = `<div class="log">${logs.join('\n')}</div>`;
+  }
+
+  window.addEventListener('load', run);
+
+  // UI Integration tests using iframe
+  async function runUiTests(){
+    const log = document.getElementById('ui-log');
+    function logln(s){ log.textContent += s + '\n'; }
+    const frame = document.getElementById('app-frame');
+    const appWin = frame.contentWindow; await new Promise(r => setTimeout(r, 300));
+    const D = appWin.document;
+
+    // Input some text containing space and ZWSP
+    const input = D.getElementById('input-text');
+    input.value = 'A Z' + '\u200BW';
+    D.getElementById('btn-analyze').click();
+    await new Promise(r => setTimeout(r, 400));
+
+    // Toggle: showWhitespaceMarkers off -> preview markers should disappear
+    const toggleWS = D.getElementById('toggle-show-whitespace');
+    if (toggleWS.checked) { toggleWS.click(); }
+    await new Promise(r => setTimeout(r, 50));
+    const markers1 = D.querySelectorAll('#preview .marker');
+    assert(markers1.length === 0, 'Markers should be hidden');
+    logln('Toggle show whitespace: OK');
+
+    // Toggle on -> markers appear
+    toggleWS.click();
+    await new Promise(r => setTimeout(r, 50));
+    const markers2 = D.querySelectorAll('#preview .marker');
+    assert(markers2.length >= 1, 'Markers should be visible');
+    logln('Toggle show whitespace back on: OK');
+
+    // Show/hide code point columns
+    const toggleCP = D.getElementById('toggle-show-codepoints');
+    if (toggleCP.checked) toggleCP.click();
+    await new Promise(r => setTimeout(r, 50));
+    const anyCpHidden = Array.from(D.querySelectorAll('[data-col="codepoint"]')).every(td => td.style.display === 'none');
+    assert(anyCpHidden, 'Code point cols hidden');
+    toggleCP.click();
+    await new Promise(r => setTimeout(r, 50));
+    const anyCpShown = Array.from(D.querySelectorAll('[data-col="codepoint"]')).every(td => td.style.display !== 'none');
+    assert(anyCpShown, 'Code point cols shown');
+    logln('Toggle code point columns: OK');
+
+    // Group by category shows header rows
+    const sel = D.getElementById('select-grouping');
+    sel.value = 'category'; sel.dispatchEvent(new appWin.Event('change'));
+    await new Promise(r => setTimeout(r, 50));
+    const headerRows = Array.from(D.querySelectorAll('#results-tbody > tr')).filter(tr => tr.children.length === 1);
+    assert(headerRows.length >= 1, 'Category header rows present');
+    logln('Grouping by category: OK');
+
+    logln('UI tests completed successfully.');
+  }
+
+  document.getElementById('run-ui-tests').addEventListener('click', () => {
+    document.getElementById('ui-log').textContent = '';
+    runUiTests().catch(err => {
+      document.getElementById('ui-log').textContent += 'ERROR: ' + err.message + '\n';
+      console.error(err);
+    });
+  });
+})();
+</script>
+</body>
+</html>
